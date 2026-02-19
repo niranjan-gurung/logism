@@ -1,11 +1,12 @@
 #pragma once
 
 #include <SFML/Graphics/RectangleShape.hpp>
-#include <SFML/Graphics/CircleShape.hpp>
 #include <SFML/Graphics/Text.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/RenderStates.hpp>
 #include <array>
+
+#include "pin.h"
 
 enum class GateType
 {
@@ -26,17 +27,27 @@ struct Gate : public sf::Drawable, public sf::Transformable
 	{
 		// shape setup:
 		// size and origin
-		this->shape.setSize({ 60.f, 40.f });
-		this->shape.setOrigin({
-			this->shape.getSize().x / 2.f,
-			this->shape.getSize().y / 2.f
+		shape.setSize({ 60.f, 40.f });
+		shape.setOrigin({
+			shape.getSize().x / 2.f,
+			shape.getSize().y / 2.f
 		});
+
+		// color based on type
+		switch (this->type)
+		{
+		case GateType::AND:  shape.setFillColor({ 39,165,236 }); break;
+		case GateType::NOT:  shape.setFillColor({ 216,40,40 }); break;
+		case GateType::OR:   shape.setFillColor({ 53,208,49 }); break;
+		case GateType::NAND: shape.setFillColor({ 152,53,231 }); break;
+		case GateType::XOR:  shape.setFillColor({ 236,136,43 }); break;
+		}
 
 		// text setup:
 		// size, fill, name, origin
-		this->text.setCharacterSize(15);
-		this->text.setFillColor(sf::Color::White);
-		this->text.setString(
+		text.setCharacterSize(15);
+		text.setFillColor(sf::Color::White);
+		text.setString(
 			type == GateType::AND ? "AND" :
 			type == GateType::NOT ? "NOT" :
 			type == GateType::OR ? "OR" :
@@ -50,23 +61,45 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		});
 	
 		// pins setup:
-		pins[0].setPosition({ -30.f, -10.f });
-		pins[1].setPosition({ -30.f,  10.f });
-		pins[2].setPosition({ 30.f,   0.f });
+		for (auto& pin : pins)
+		{
+			pin.parent = this;
+			pin.shape.setRadius(5.f);
+			pin.shape.setOrigin({ 5.f, 5.f });
+			pin.shape.setFillColor(sf::Color::White);
+		}
+
+		// pin I/O
+		pins[0].kind = PinKind::Input;
+		pins[1].kind = PinKind::Input;
+		pins[2].kind = PinKind::Output;
+
+		// pin starting position
+		pins[0].shape.setPosition({ -30.f, -10.f });
+		pins[1].shape.setPosition({ -30.f,  10.f });
+		pins[2].shape.setPosition({ 30.f,   0.f });
 	}
 
 	GateType type;
 	sf::RectangleShape shape;
 	sf::Text text;
-	std::array<sf::CircleShape, 3> pins;
+	std::array<Pin, 3> pins;
+
+	// handle logic of each gate
+	virtual void evaluate() = 0;
 
 	virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 	{
-		states.transform *= getTransform();
+		states.transform = getTransform();
 		target.draw(shape, states);
 		
 		for (const auto& pin : pins)
-			target.draw(pin, states);
+		{
+			sf::CircleShape shape = pin.shape;
+			shape.setFillColor(pin.state ? sf::Color::Green
+				: sf::Color::White);
+			target.draw(pin.shape, states);
+		}
 		
 		target.draw(text, states);
 	}

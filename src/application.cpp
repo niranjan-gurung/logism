@@ -11,13 +11,13 @@
 
 #include <stdexcept>
 #include <cmath>
+#include <memory>
 
 logic_sim::application::application()
     : window(sf::VideoMode({ WIDTH, HEIGHT }), "Logic Sim"),
 	mpos({}),
 	grid_pos({ 0, 0 }),
-    gates({}),
-    dragging(nullptr),
+    curr_gate(nullptr),
     pixel_pos({ grid_pos.x * GRID_SIZE, grid_pos.y * GRID_SIZE })
 {
     window.setFramerateLimit(144);
@@ -56,18 +56,24 @@ sf::VertexArray logic_sim::application::draw_grid()
 
 void logic_sim::application::add_gate(GateType type)
 {
-	gates.emplace_back(type, font);
-	Gate& gate = gates.back();
-
-    // color based on type
     switch (type)
     {
-    case GateType::AND:  gate.shape.setFillColor({ 39,165,236 }); break;
-    case GateType::NOT:  gate.shape.setFillColor({ 216,40,40 }); break;
-    case GateType::OR:   gate.shape.setFillColor({ 53,208,49 }); break;
-    case GateType::NAND: gate.shape.setFillColor({ 152,53,231 }); break;
-    case GateType::XOR:  gate.shape.setFillColor({ 236,136,43 }); break;
+	case GateType::AND:  
+	    gates.emplace_back(std::make_unique<AndGate>(font));
+        break;
+    case GateType::NOT:
+        gates.emplace_back(std::make_unique<NotGate>(font));
+        break;
+    case GateType::OR:
+        gates.emplace_back(std::make_unique<OrGate>(font));
+        break;
+    case GateType::XOR:
+        gates.emplace_back(std::make_unique<XorGate>(font));
+        break;
+    default:
+        return;
     }
+	Gate& gate = *gates.back();
 
     // default spawn position (center, snapped)
     v2i grid(
@@ -76,14 +82,6 @@ void logic_sim::application::add_gate(GateType type)
     );
     v2f pixel = { grid.x * GRID_SIZE, grid.y * GRID_SIZE };
     gate.setPosition(pixel);
-
-    // setup pins
-    for (auto& pin : gate.pins)
-    {
-        pin.setRadius(5.f);
-        pin.setOrigin({ 5.f, 5.f });
-        pin.setFillColor(sf::Color::White);
-    }
 }
 
 void logic_sim::application::handle_events()
@@ -104,9 +102,9 @@ void logic_sim::application::handle_events()
         {
             for (int i = gates.size() - 1; i >= 0; --i)
             {
-				auto local = gates[i].getInverseTransform().transformPoint(mpos);
+				auto local = gates[i]->getInverseTransform().transformPoint(mpos);
                 drag_offset = local;
-                auto size = gates[i].shape.getSize();
+                auto size = gates[i]->shape.getSize();
                 float half_w = size.x / 2.f;
                 float half_h = size.y / 2.f;
 
@@ -114,15 +112,15 @@ void logic_sim::application::handle_events()
                     local.x >= -half_w && local.x <= half_w &&
                     local.y >= -half_h && local.y <= half_h)
                 {
-					dragging = &gates[i];
+                    curr_gate = &(*gates[i]);
                     break;
                 }
             }
         }
         else if (event->is<sf::Event::MouseButtonReleased>())
         {
-            if (dragging != nullptr)
-                dragging = nullptr;
+            if (curr_gate != nullptr)
+                curr_gate = nullptr;
         }
     }
 }
@@ -132,9 +130,12 @@ void logic_sim::application::update_imgui_context()
     ImGui::Begin("Logic gates");
     if (ImGui::Button("AND"))
         add_gate(GateType::AND);
-
     if (ImGui::Button("NOT"))
         add_gate(GateType::NOT);
+    if (ImGui::Button("OR"))
+        add_gate(GateType::OR);
+    if (ImGui::Button("XOR"))
+        add_gate(GateType::XOR);
 
     ImGui::End();
 }
@@ -143,8 +144,8 @@ void logic_sim::application::update(sf::Time dt)
 {
     update_imgui_context();
 
-    if (dragging)
-        dragging->setPosition(snap_to_grid(mpos - drag_offset));
+    if (curr_gate)
+        curr_gate->setPosition(snap_to_grid(mpos - drag_offset));
 }
 
 void logic_sim::application::render()
@@ -154,7 +155,7 @@ void logic_sim::application::render()
     ImGui::SFML::Render(window);
 
     for (auto& gate : gates)
-        window.draw(gate);
+        window.draw(*gate);
 
     window.display();
 }

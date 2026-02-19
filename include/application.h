@@ -5,6 +5,7 @@
 #include <SFML/Graphics/Font.hpp>
 
 #include "gate.h"
+#include "gates.h"
 
 #include <imgui-SFML.h>
 #include <imgui.h>
@@ -41,8 +42,8 @@ namespace logic_sim
 		v2f pixel_pos;
 		v2f drag_offset;
 
-		std::vector<Gate> gates;
-		Gate* dragging;
+		std::vector<std::unique_ptr<Gate>> gates;
+		Gate* curr_gate;
 
 	private:
 		v2i to_grid(sf::Vector2f pixel_pos);

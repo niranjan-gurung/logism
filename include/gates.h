@@ -1,0 +1,47 @@
+#pragma once
+
+#include "gate.h"
+
+struct AndGate : public Gate
+{
+	AndGate(const sf::Font& font) 
+		: Gate(GateType::AND, font) {}
+
+	void evaluate() override
+	{
+		pins[2].state = pins[0].state && pins[1].state;
+	}
+};
+
+struct NotGate : public Gate
+{
+	NotGate(const sf::Font& font) 
+		: Gate(GateType::NOT, font) {}
+
+	void evaluate() override
+	{
+		pins[2].state = !pins[0].state;
+	}
+};
+
+struct OrGate : public Gate
+{
+	OrGate(const sf::Font& font) 
+		: Gate(GateType::OR, font) {}
+
+	void evaluate() override
+	{
+		pins[2].state = pins[0].state || pins[1].state;
+	}
+};
+
+struct XorGate : public Gate
+{
+	XorGate(const sf::Font& font) 
+		: Gate(GateType::XOR, font) {}
+
+	void evaluate() override
+	{
+		pins[2].state = pins[0].state != pins[1].state;
+	}
+};
