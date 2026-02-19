@@ -1,0 +1,59 @@
+#pragma once
+
+#include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/System/Clock.hpp>
+#include <SFML/Graphics/Font.hpp>
+
+#include "gate.h"
+
+#include <imgui-SFML.h>
+#include <imgui.h>
+#include <cstdint>
+
+using u32 = std::uint32_t;
+using v2u = sf::Vector2u;
+using v2f = sf::Vector2f;
+using v2i = sf::Vector2i;
+
+static constexpr u32 WIDTH = 1280;
+static constexpr u32 HEIGHT = 720;
+
+namespace logic_sim
+{
+	static constexpr float GRID_SIZE = 20.f;
+
+	class application
+	{
+	public:
+		application();
+		~application();
+
+		void run();
+
+	private:
+		sf::RenderWindow window;
+		sf::Clock clock;
+
+		sf::Font font;
+
+		v2f mpos;
+		v2i grid_pos;
+		v2f pixel_pos;
+		v2f drag_offset;
+
+		std::vector<Gate> gates;
+		Gate* dragging;
+
+	private:
+		v2i to_grid(sf::Vector2f pixel_pos);
+		v2f snap_to_grid(v2f pixel);
+
+		sf::VertexArray draw_grid();
+		void add_gate(GateType type);
+
+		void handle_events();
+		void update_imgui_context();
+		void update(sf::Time dt);
+		void render();
+	};
+}
