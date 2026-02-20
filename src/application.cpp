@@ -27,6 +27,30 @@ logic_sim::application::application()
 
     if (!ImGui::SFML::Init(window))
         throw std::runtime_error("ImGui::SFML::Init failed");
+
+    // basic wiring test setup with two gates
+	auto g1 = std::make_unique<AndGate>(font);
+	auto g2 = std::make_unique<AndGate>(font);
+
+    g1->setPosition({ 400.f, 300.f });
+    g2->setPosition({ 600.f, 300.f });
+
+    g1->pins[0].state = true;
+    g1->pins[1].state = true;
+
+    Gate* g1_ptr = g1.get();
+    Gate* g2_ptr = g2.get();
+
+    gates.push_back(std::move(g1));
+    gates.push_back(std::move(g2));
+
+    auto wire = std::make_unique<Wire>();
+
+    // g1 output → g2 input[0]
+    wire->from = &g1_ptr->pins[2];  // output
+    wire->to = &g2_ptr->pins[0];  // input
+
+    wires.push_back(std::move(wire));
 }
 
 v2i logic_sim::application::to_grid(v2f pixel_pos)
@@ -49,7 +73,7 @@ sf::VertexArray logic_sim::application::draw_grid()
 
     for (float x = 0; x <= WIDTH; x += GRID_SIZE)
         for (float y = 0; y <= HEIGHT; y += GRID_SIZE)
-            points.append(sf::Vertex({ x, y }, sf::Color(70, 70, 70)));
+            points.append(sf::Vertex({ x, y }, sf::Color::Black));
 
     return points;
 }
@@ -76,11 +100,7 @@ void logic_sim::application::add_gate(GateType type)
 	Gate& gate = *gates.back();
 
     // default spawn position (center, snapped)
-    v2i grid(
-        static_cast<int>(WIDTH / (2.f * GRID_SIZE)),
-        static_cast<int>(HEIGHT / (2.f * GRID_SIZE))
-    );
-    v2f pixel = { grid.x * GRID_SIZE, grid.y * GRID_SIZE };
+    v2f pixel = snap_to_grid({ WIDTH / 2.f, HEIGHT / 2.f });
     gate.setPosition(pixel);
 }
 
@@ -144,18 +164,30 @@ void logic_sim::application::update(sf::Time dt)
 {
     update_imgui_context();
 
+    // evaluate all gates
+    for (auto& g : gates)
+        g->evaluate();
+
+    // propagate wires
+    for (auto& w : wires)
+        if (w->from && w->to)
+            w->to->state = w->from->state;
+
     if (curr_gate)
         curr_gate->setPosition(snap_to_grid(mpos - drag_offset));
 }
 
 void logic_sim::application::render()
 {
-    window.clear(sf::Color::Black);
+    window.clear(sf::Color(82, 82, 82));
     window.draw(draw_grid());
     ImGui::SFML::Render(window);
 
     for (auto& gate : gates)
         window.draw(*gate);
+
+    for (const auto& wire : wires)
+        window.draw(*wire);
 
     window.display();
 }

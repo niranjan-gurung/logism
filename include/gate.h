@@ -27,7 +27,7 @@ struct Gate : public sf::Drawable, public sf::Transformable
 	{
 		// shape setup:
 		// size and origin
-		shape.setSize({ 60.f, 40.f });
+		shape.setSize({ 80.f, 40.f });
 		shape.setOrigin({
 			shape.getSize().x / 2.f,
 			shape.getSize().y / 2.f
@@ -66,7 +66,7 @@ struct Gate : public sf::Drawable, public sf::Transformable
 			pin.parent = this;
 			pin.shape.setRadius(5.f);
 			pin.shape.setOrigin({ 5.f, 5.f });
-			pin.shape.setFillColor(sf::Color::White);
+			pin.shape.setFillColor(sf::Color::Black);
 		}
 
 		// pin I/O
@@ -75,10 +75,12 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		pins[2].kind = PinKind::Output;
 
 		// pin starting position
-		pins[0].shape.setPosition({ -30.f, -10.f });
-		pins[1].shape.setPosition({ -30.f,  10.f });
-		pins[2].shape.setPosition({ 30.f,   0.f });
+		pins[0].shape.setPosition({ -40.f, -10.f });
+		pins[1].shape.setPosition({ -40.f,  10.f });
+		pins[2].shape.setPosition({ 40.f,   0.f });
 	}
+
+	virtual ~Gate() = default;
 
 	GateType type;
 	sf::RectangleShape shape;
@@ -96,9 +98,12 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		for (const auto& pin : pins)
 		{
 			sf::CircleShape shape = pin.shape;
-			shape.setFillColor(pin.state ? sf::Color::Green
-				: sf::Color::White);
-			target.draw(pin.shape, states);
+
+			// only output needs to signal its state
+			if (pin.kind == PinKind::Output)
+				shape.setFillColor(pin.state ? sf::Color::Red
+					: sf::Color::Black);
+			target.draw(shape, states);
 		}
 		
 		target.draw(text, states);

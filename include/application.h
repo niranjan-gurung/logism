@@ -5,6 +5,7 @@
 #include <SFML/Graphics/Font.hpp>
 
 #include "gate.h"
+#include "wire.h"
 #include "gates.h"
 
 #include <imgui-SFML.h>
@@ -43,6 +44,7 @@ namespace logic_sim
 		v2f drag_offset;
 
 		std::vector<std::unique_ptr<Gate>> gates;
+		std::vector<std::unique_ptr<Wire>> wires;
 		Gate* curr_gate;
 
 	private:
