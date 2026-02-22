@@ -47,6 +47,11 @@ namespace logic_sim
 		std::vector<std::unique_ptr<Wire>> wires;
 		Gate* curr_gate;
 
+		Pin* wire_start_pin;
+		bool is_drawing_wire;
+		v2f wire_preview_pos;
+		Pin input;
+
 	private:
 		v2i to_grid(sf::Vector2f pixel_pos);
 		v2f snap_to_grid(v2f pixel);

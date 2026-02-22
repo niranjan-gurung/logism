@@ -18,6 +18,8 @@ logic_sim::application::application()
 	mpos({}),
 	grid_pos({ 0, 0 }),
     curr_gate(nullptr),
+	wire_start_pin(nullptr),
+	is_drawing_wire(false),
     pixel_pos({ grid_pos.x * GRID_SIZE, grid_pos.y * GRID_SIZE })
 {
     window.setFramerateLimit(144);
@@ -28,29 +30,13 @@ logic_sim::application::application()
     if (!ImGui::SFML::Init(window))
         throw std::runtime_error("ImGui::SFML::Init failed");
 
-    // basic wiring test setup with two gates
-	auto g1 = std::make_unique<AndGate>(font);
-	auto g2 = std::make_unique<AndGate>(font);
-
-    g1->setPosition({ 400.f, 300.f });
-    g2->setPosition({ 600.f, 300.f });
-
-    g1->pins[0].state = true;
-    g1->pins[1].state = true;
-
-    Gate* g1_ptr = g1.get();
-    Gate* g2_ptr = g2.get();
-
-    gates.push_back(std::move(g1));
-    gates.push_back(std::move(g2));
-
-    auto wire = std::make_unique<Wire>();
-
-    // g1 output → g2 input[0]
-    wire->from = &g1_ptr->pins[2];  // output
-    wire->to = &g2_ptr->pins[0];  // input
-
-    wires.push_back(std::move(wire));
+    // standalone input setup
+	input.kind = PinKind::Input;
+    input.shape.setRadius(20.f);
+	auto r = input.shape.getRadius();
+    input.shape.setOrigin({ r, r });
+    input.shape.setFillColor(sf::Color::Black);
+    input.shape.setPosition({ 50.f, 250.f });
 }
 
 v2i logic_sim::application::to_grid(v2f pixel_pos)
@@ -117,6 +103,8 @@ void logic_sim::application::handle_events()
         else if (event->is<sf::Event::MouseMoved>())
         {
             mpos = window.mapPixelToCoords(sf::Mouse::getPosition(window));
+			if (is_drawing_wire)
+                wire_preview_pos = mpos;
         }
         else if (event->is<sf::Event::MouseButtonPressed>())
         {
@@ -132,15 +120,51 @@ void logic_sim::application::handle_events()
                     local.x >= -half_w && local.x <= half_w &&
                     local.y >= -half_h && local.y <= half_h)
                 {
-                    curr_gate = &(*gates[i]);
+                    curr_gate = gates[i].get();
                     break;
                 }
+            }
+
+			if (input.shape.getGlobalBounds().contains(mpos))
+            {
+				wire_start_pin = &input;
+				is_drawing_wire = true;
+
+				// reset preview position immediately
+                // avoids initial snap to 0, 0, or to empty space on mouse release
+				wire_preview_pos = mpos;
             }
         }
         else if (event->is<sf::Event::MouseButtonReleased>())
         {
             if (curr_gate != nullptr)
                 curr_gate = nullptr;
+
+            if (is_drawing_wire)
+            {
+                for (auto& gate : gates)
+                {
+                    for (auto& pin : gate->pins)
+                    {
+                        v2f worldPos = gate->getTransform().transformPoint(pin.shape.getPosition());
+                        float radius = pin.shape.getRadius();
+
+                        if (std::hypot(mpos.x - worldPos.x, mpos.y - worldPos.y) <= radius)
+                        {
+                            auto wire = std::make_unique<Wire>();
+                            wire->from = wire_start_pin;
+                            wire->to = &pin;
+                            wires.emplace_back(std::move(wire));
+                            break;
+                        }
+                    }
+                }
+
+                // reset wire states
+				is_drawing_wire = false;
+				wire_start_pin = nullptr;
+                wire_preview_pos = {};
+            }
         }
     }
 }
@@ -186,8 +210,27 @@ void logic_sim::application::render()
     for (auto& gate : gates)
         window.draw(*gate);
 
+    if (is_drawing_wire && wire_start_pin)
+    {
+        v2f start;
+        if (wire_start_pin->parent)
+            start = wire_start_pin->parent->getTransform().transformPoint(wire_start_pin->shape.getPosition());
+        else
+            start = wire_start_pin->shape.getPosition();
+
+        sf::Vertex preview[] =
+        {
+            sf::Vertex(start, sf::Color::Yellow),
+            sf::Vertex(wire_preview_pos, sf::Color::Yellow)
+        };
+
+		window.draw(preview, 2, sf::PrimitiveType::Lines);
+    }
+
     for (const auto& wire : wires)
         window.draw(*wire);
+
+    window.draw(input.shape);
 
     window.display();
 }
