@@ -18,6 +18,7 @@ logic_sim::application::application()
 	mpos({}),
 	grid_pos({ 0, 0 }),
     curr_gate(nullptr),
+    selected_gate(nullptr),
 	wire_start_pin(nullptr),
 	is_drawing_wire(false),
     pin_pressed(false),
@@ -53,6 +54,17 @@ v2f logic_sim::application::snap_to_grid(v2f pixel)
 {
     auto g = to_grid(pixel);
     return v2f(g.x * GRID_SIZE, g.y * GRID_SIZE);
+}
+
+bool logic_sim::application::get_gate_bounds(Gate* gate)
+{
+    auto local = gate->getInverseTransform().transformPoint(mpos);
+    auto size = gate->shape.getSize();
+    float half_w = size.x / 2.f;
+    float half_h = size.y / 2.f;
+
+    return local.x >= -half_w && local.x <= half_w &&
+           local.y >= -half_h && local.y <= half_h;
 }
 
 sf::VertexArray logic_sim::application::draw_grid()
@@ -106,6 +118,13 @@ void logic_sim::application::handle_events()
         {
             mpos = window.mapPixelToCoords(sf::Mouse::getPosition(window));
 
+            // gate highlighting on hover
+            for (auto& gate : gates)
+            {
+				bool hovering = get_gate_bounds(gate.get());
+				gate->hovered = hovering;
+            }
+
 			if (is_drawing_wire)
                 wire_preview_pos = mpos;
 
@@ -124,22 +143,31 @@ void logic_sim::application::handle_events()
         }
         else if (event->is<sf::Event::MouseButtonPressed>())
         {
-            for (int i = gates.size() - 1; i >= 0; --i)
+            Gate* clicked_gate = nullptr;
+            for (auto& gate : gates)
             {
-				auto local = gates[i]->getInverseTransform().transformPoint(mpos);
-                drag_offset = local;
-                auto size = gates[i]->shape.getSize();
-                float half_w = size.x / 2.f;
-                float half_h = size.y / 2.f;
-
-                if (!ImGui::GetIO().WantCaptureMouse &&
-                    local.x >= -half_w && local.x <= half_w &&
-                    local.y >= -half_h && local.y <= half_h)
+                if (get_gate_bounds(gate.get()))
                 {
-                    curr_gate = gates[i].get();
+                    clicked_gate = gate.get();
+                    drag_offset = gate->getInverseTransform().transformPoint(mpos);
                     break;
                 }
             }
+
+            // gate selection handling
+            if (selected_gate)
+				selected_gate->selected = false;
+
+			selected_gate = clicked_gate;
+
+            if (selected_gate)
+				selected_gate->selected = true;
+
+            // gate drag handling
+			curr_gate = clicked_gate;
+
+            if (curr_gate)
+                curr_gate->dragging = true;
 
 			if (input.shape.getGlobalBounds().contains(mpos))
             {
@@ -157,8 +185,11 @@ void logic_sim::application::handle_events()
         }
         else if (event->is<sf::Event::MouseButtonReleased>())
         {
-            if (curr_gate != nullptr)
+            if (curr_gate)
+            {
+                curr_gate->dragging = false;
                 curr_gate = nullptr;
+            }
 
             if (is_drawing_wire)
             {
@@ -231,6 +262,7 @@ void logic_sim::application::update(sf::Time dt)
     for (auto& g : gates)
     {
         for (auto& pin : g->pins)
+        {
             if (pin.kind == PinKind::Input)
             {
                 bool new_state = false;
@@ -238,6 +270,7 @@ void logic_sim::application::update(sf::Time dt)
                     new_state |= other->state; 
                 pin.state = new_state;
             }
+        }
         g->evaluate();
     }
 
@@ -247,7 +280,7 @@ void logic_sim::application::update(sf::Time dt)
 
 void logic_sim::application::render()
 {
-    window.clear(sf::Color(82, 82, 82));
+    window.clear(sf::Color(45, 45, 45));
     window.draw(draw_grid());
     ImGui::SFML::Render(window);
 

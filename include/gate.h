@@ -26,6 +26,10 @@ struct GateDefinition
 };
 
 using GateDef = std::unordered_map<GateType, GateDefinition>;
+using Rect = sf::RectangleShape;
+using Circle = sf::CircleShape;
+using Colour = sf::Color;
+using v2f = sf::Vector2f;
 
 struct Gate : public sf::Drawable, public sf::Transformable
 {	
@@ -41,17 +45,17 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		// color based on type
 		switch (this->type)
 		{
-		case GateType::AND:  shape.setFillColor({ 39,165,236 }); break;
-		case GateType::NOT:  shape.setFillColor({ 216,40,40 }); break;
+		case GateType::AND:  shape.setFillColor({ 52, 137, 186 }); break;
+		case GateType::NOT:  shape.setFillColor({ 181, 45, 45 }); break;
 		case GateType::OR:   shape.setFillColor({ 53,208,49 }); break;
-		case GateType::NAND: shape.setFillColor({ 152,53,231 }); break;
-		case GateType::XOR:  shape.setFillColor({ 236,136,43 }); break;
+		case GateType::NAND: shape.setFillColor({ 52, 143, 50 }); break;
+		case GateType::XOR:  shape.setFillColor({ 199, 117, 42 }); break;
 		default:			 shape.setFillColor(sf::Color::White); break;
 		}
 
 		// text setup:
 		// size, fill, name, origin
-		text.setCharacterSize(15);
+		text.setCharacterSize(20);
 		text.setFillColor(sf::Color::White);
 		text.setString(get_type_to_string(type));
 
@@ -70,6 +74,7 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		constexpr float left_x = -40.f;
 		constexpr float right_x = 40.f;
 		constexpr float spacing = 20.f;
+		constexpr float pin_radius = 8.f;
 
 		float start_y = -((def.input_count - 1) * spacing) / 2.f;
 
@@ -77,8 +82,8 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		{
 			pins[i].parent = this;
 			pins[i].kind = PinKind::Input;
-			pins[i].shape.setRadius(5.f);
-			pins[i].shape.setOrigin({ 5.f, 5.f });
+			pins[i].shape.setRadius(pin_radius);
+			pins[i].shape.setOrigin({ pin_radius, pin_radius });
 			pins[i].shape.setFillColor(sf::Color::Black);
 			pins[i].shape.setPosition({ left_x, start_y + i * spacing });
 		}
@@ -88,8 +93,8 @@ struct Gate : public sf::Drawable, public sf::Transformable
 			int index = def.input_count + i;
 			pins[index].parent = this;
 			pins[index].kind = PinKind::Output;
-			pins[index].shape.setRadius(5.f);
-			pins[index].shape.setOrigin({ 5.f, 5.f });
+			pins[index].shape.setRadius(pin_radius);
+			pins[index].shape.setOrigin({ pin_radius, pin_radius });
 			pins[index].shape.setFillColor(sf::Color::Black);
 			pins[index].shape.setPosition({ right_x, 0.f });
 		}
@@ -98,9 +103,13 @@ struct Gate : public sf::Drawable, public sf::Transformable
 	virtual ~Gate() = default;
 
 	GateType type;
-	sf::RectangleShape shape;
+	Rect shape;
 	sf::Text text;
 	std::vector<Pin> pins;
+
+	bool hovered = false;
+	bool dragging = false;
+	bool selected = false;
 
 	// handle logic of each gate
 	virtual void evaluate() = 0;
@@ -108,16 +117,39 @@ struct Gate : public sf::Drawable, public sf::Transformable
 	virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 	{
 		states.transform = getTransform();
-		target.draw(shape, states);
+
+		constexpr float highlight_padding = 8.f;
+		Rect body = shape;
+
+		if (hovered || dragging || selected)
+		{
+			Rect selection_box;
+			selection_box.setSize(
+				shape.getSize() + 
+				v2f(
+					highlight_padding * 2, 
+					highlight_padding * 2
+				));
+
+			selection_box.setOrigin(selection_box.getSize() / 2.f);
+			selection_box.setPosition({ 0.f, 0.f });
+			if (dragging)
+				selection_box.setFillColor(Colour(255, 255, 255, 90));
+			else if (selected)
+				selection_box.setFillColor(Colour(255, 255, 255, 40));
+			else if (hovered)
+				selection_box.setFillColor(Colour(255, 255, 255, 40));
+
+			target.draw(selection_box, states);
+		}
+
+		target.draw(body, states);
 		
 		for (const auto& pin : pins)
 		{
-			sf::CircleShape shape = pin.shape;
-			if (pin.state)
-				shape.setFillColor(sf::Color::Green);
-			else
-				shape.setFillColor(sf::Color::Black);
-			target.draw(shape, states);
+			Circle pin_shape = pin.shape;
+			pin_shape.setFillColor(pin.state ? Colour::Red : Colour::Black);
+			target.draw(pin_shape, states);
 		}
 		
 		target.draw(text, states);
@@ -153,5 +185,13 @@ private:
 		case GateType::XNOR: return "XNOR";
 		default:             return "";
 		}
+	}
+	
+	Colour tint(Colour c, int amount) const
+	{
+		c.r = std::min(255, c.r + amount);
+		c.g = std::min(255, c.g + amount);
+		c.b = std::min(255, c.b + amount);
+		return c;
 	}
 };

@@ -46,6 +46,7 @@ namespace logic_sim
 		std::vector<std::unique_ptr<Gate>> gates;
 		std::vector<std::unique_ptr<Wire>> wires;
 		Gate* curr_gate;
+		Gate* selected_gate;
 
 		Pin* wire_start_pin;
 		bool is_drawing_wire;
@@ -58,6 +59,7 @@ namespace logic_sim
 	private:
 		v2i to_grid(sf::Vector2f pixel_pos);
 		v2f snap_to_grid(v2f pixel);
+		bool get_gate_bounds(Gate* gate);
 
 		sf::VertexArray draw_grid();
 		void add_gate(GateType type);
