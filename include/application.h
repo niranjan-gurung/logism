@@ -48,6 +48,8 @@ namespace logic_sim
 		Gate* curr_gate;
 		Gate* selected_gate;
 
+		std::optional<GateType> dragging_gate;
+
 		Pin* wire_start_pin;
 		bool is_drawing_wire;
 		bool pin_pressed;
@@ -62,7 +64,7 @@ namespace logic_sim
 		bool get_gate_bounds(Gate* gate);
 
 		sf::VertexArray draw_grid();
-		void add_gate(GateType type);
+		void add_gate(GateType type, v2f position);
 
 		void handle_events();
 		void update_imgui_context();

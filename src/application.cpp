@@ -78,7 +78,7 @@ sf::VertexArray logic_sim::application::draw_grid()
     return points;
 }
 
-void logic_sim::application::add_gate(GateType type)
+void logic_sim::application::add_gate(GateType type, v2f position)
 {
     switch (type)
     {
@@ -100,7 +100,7 @@ void logic_sim::application::add_gate(GateType type)
 	Gate& gate = *gates.back();
 
     // default spawn position (center, snapped)
-    v2f pixel = snap_to_grid({ WIDTH / 2.f, HEIGHT / 2.f });
+    v2f pixel = snap_to_grid(position);
     gate.setPosition(pixel);
 }
 
@@ -128,6 +128,7 @@ void logic_sim::application::handle_events()
 			if (is_drawing_wire)
                 wire_preview_pos = mpos;
 
+            // handle pin toggle vs wiring dragging from same standalone output pin
             if (pin_pressed)
             {
 				float drag_dist = std::hypot(
@@ -185,10 +186,20 @@ void logic_sim::application::handle_events()
         }
         else if (event->is<sf::Event::MouseButtonReleased>())
         {
+            mpos = window.mapPixelToCoords(sf::Mouse::getPosition(window));
+
             if (curr_gate)
             {
                 curr_gate->dragging = false;
                 curr_gate = nullptr;
+            }
+
+            if (dragging_gate.has_value())
+            {
+                if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow))
+                    add_gate(*dragging_gate, mpos);
+
+                dragging_gate.reset();
             }
 
             if (is_drawing_wire)
@@ -242,14 +253,18 @@ void logic_sim::application::handle_events()
 void logic_sim::application::update_imgui_context()
 {
     ImGui::Begin("Logic gates");
-    if (ImGui::Button("AND"))
-        add_gate(GateType::AND);
-    if (ImGui::Button("NOT"))
-        add_gate(GateType::NOT);
-    if (ImGui::Button("OR"))
-        add_gate(GateType::OR);
-    if (ImGui::Button("XOR"))
-        add_gate(GateType::XOR);
+
+    auto gate_button = [&](const char* label, GateType type)
+    {
+        ImGui::Button(label);
+        if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            dragging_gate = type;
+	};
+
+	gate_button("AND", GateType::AND);
+	gate_button("NOT", GateType::NOT);
+	gate_button("OR", GateType::OR);
+	gate_button("XOR", GateType::XOR);
 
     ImGui::End();
 }
@@ -282,10 +297,30 @@ void logic_sim::application::render()
 {
     window.clear(sf::Color(45, 45, 45));
     window.draw(draw_grid());
-    ImGui::SFML::Render(window);
 
     for (auto& gate : gates)
         window.draw(*gate);
+
+    if (dragging_gate.has_value())
+    {
+        std::unique_ptr<Gate> temp;
+
+        switch (*dragging_gate)
+        {
+        case GateType::AND:  temp = std::make_unique<AndGate>(font); break;
+        case GateType::NOT:  temp = std::make_unique<NotGate>(font); break;
+        case GateType::OR:   temp = std::make_unique<OrGate>(font); break;
+        case GateType::XOR:  temp = std::make_unique<XorGate>(font); break;
+        default: break;
+        }
+
+        if (temp)
+        {
+            temp->setPosition(snap_to_grid(mpos));
+            temp->shape.setFillColor(sf::Color(255, 255, 255, 80));
+            window.draw(*temp);
+        }
+    }
 
     if (is_drawing_wire && wire_start_pin)
     {
@@ -308,7 +343,8 @@ void logic_sim::application::render()
         window.draw(*wire);
 
     window.draw(input.shape);
-
+    
+    ImGui::SFML::Render(window);
     window.display();
 }
 
