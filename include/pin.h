@@ -13,7 +13,7 @@ enum class PinKind
 
 struct Pin
 {
-	PinKind kind;
+	PinKind kind = PinKind::Input;
 	bool state = false;
 	Gate* parent = nullptr;
 	sf::CircleShape shape;

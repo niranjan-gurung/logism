@@ -19,6 +19,14 @@ enum class GateType
 	XNOR
 };
 
+struct GateDefinition
+{
+	int input_count;
+	int output_count;
+};
+
+using GateDef = std::unordered_map<GateType, GateDefinition>;
+
 struct Gate : public sf::Drawable, public sf::Transformable
 {	
 	Gate(GateType type, const sf::Font& font)
@@ -28,10 +36,7 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		// shape setup:
 		// size and origin
 		shape.setSize({ 80.f, 40.f });
-		shape.setOrigin({
-			shape.getSize().x / 2.f,
-			shape.getSize().y / 2.f
-		});
+		shape.setOrigin(shape.getSize() / 2.f);
 
 		// color based on type
 		switch (this->type)
@@ -41,43 +46,53 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		case GateType::OR:   shape.setFillColor({ 53,208,49 }); break;
 		case GateType::NAND: shape.setFillColor({ 152,53,231 }); break;
 		case GateType::XOR:  shape.setFillColor({ 236,136,43 }); break;
+		default:			 shape.setFillColor(sf::Color::White); break;
 		}
 
 		// text setup:
 		// size, fill, name, origin
 		text.setCharacterSize(15);
 		text.setFillColor(sf::Color::White);
-		text.setString(
-			type == GateType::AND ? "AND" :
-			type == GateType::NOT ? "NOT" :
-			type == GateType::OR ? "OR" :
-			type == GateType::NAND ? "NAND" :
-			type == GateType::XOR ? "XOR" : ""
-		);
+		text.setString(get_type_to_string(type));
+
 		auto bounds = text.getLocalBounds();
 		text.setOrigin({
 			bounds.position.x + bounds.size.x / 2.f,
 			bounds.position.y + bounds.size.y / 2.f
 		});
+		text.setPosition({ 0.f, 0.f });
 	
 		// pins setup:
-		for (auto& pin : pins)
+		const auto& def = gate_defs().at(type);
+		int total_pins = def.input_count + def.output_count;
+		pins.resize(total_pins);
+
+		constexpr float left_x = -40.f;
+		constexpr float right_x = 40.f;
+		constexpr float spacing = 20.f;
+
+		float start_y = -((def.input_count - 1) * spacing) / 2.f;
+
+		for (int i = 0; i < def.input_count; i++)
 		{
-			pin.parent = this;
-			pin.shape.setRadius(5.f);
-			pin.shape.setOrigin({ 5.f, 5.f });
-			pin.shape.setFillColor(sf::Color::Black);
+			pins[i].parent = this;
+			pins[i].kind = PinKind::Input;
+			pins[i].shape.setRadius(5.f);
+			pins[i].shape.setOrigin({ 5.f, 5.f });
+			pins[i].shape.setFillColor(sf::Color::Black);
+			pins[i].shape.setPosition({ left_x, start_y + i * spacing });
 		}
 
-		// pin I/O
-		pins[0].kind = PinKind::Input;
-		pins[1].kind = PinKind::Input;
-		pins[2].kind = PinKind::Output;
-
-		// pin starting position
-		pins[0].shape.setPosition({ -40.f, -10.f });
-		pins[1].shape.setPosition({ -40.f,  10.f });
-		pins[2].shape.setPosition({ 40.f,   0.f });
+		for (int i = 0; i < def.output_count; i++)
+		{
+			int index = def.input_count + i;
+			pins[index].parent = this;
+			pins[index].kind = PinKind::Output;
+			pins[index].shape.setRadius(5.f);
+			pins[index].shape.setOrigin({ 5.f, 5.f });
+			pins[index].shape.setFillColor(sf::Color::Black);
+			pins[index].shape.setPosition({ right_x, 0.f });
+		}
 	}
 
 	virtual ~Gate() = default;
@@ -85,7 +100,7 @@ struct Gate : public sf::Drawable, public sf::Transformable
 	GateType type;
 	sf::RectangleShape shape;
 	sf::Text text;
-	std::array<Pin, 3> pins;
+	std::vector<Pin> pins;
 
 	// handle logic of each gate
 	virtual void evaluate() = 0;
@@ -98,14 +113,45 @@ struct Gate : public sf::Drawable, public sf::Transformable
 		for (const auto& pin : pins)
 		{
 			sf::CircleShape shape = pin.shape;
-
-			// only output needs to signal its state
-			if (pin.kind == PinKind::Output)
-				shape.setFillColor(pin.state ? sf::Color::Red
-					: sf::Color::Black);
+			if (pin.state)
+				shape.setFillColor(sf::Color::Green);
+			else
+				shape.setFillColor(sf::Color::Black);
 			target.draw(shape, states);
 		}
 		
 		target.draw(text, states);
+	}
+
+	static const GateDef& gate_defs()
+	{
+		static const GateDef defs = {
+			{ GateType::AND,  { 2, 1 } },
+			{ GateType::OR,   { 2, 1 } },
+			{ GateType::XOR,  { 2, 1 } },
+			{ GateType::NAND, { 2, 1 } },
+			{ GateType::NOT,  { 1, 1 } }
+		};
+		return defs;
+	}
+
+protected:
+	Pin& input(int i) { return pins[i]; }
+	Pin& output(int i) { return pins[gate_defs().at(type).input_count + i]; }
+
+private:
+	static std::string get_type_to_string(GateType type)
+	{
+		switch (type)
+		{
+		case GateType::AND:  return "AND";
+		case GateType::OR:   return "OR";
+		case GateType::NOT:  return "NOT";
+		case GateType::XOR:  return "XOR";
+		case GateType::NAND: return "NAND";
+		case GateType::NOR:  return "NOR";
+		case GateType::XNOR: return "XNOR";
+		default:             return "";
+		}
 	}
 };

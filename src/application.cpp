@@ -20,6 +20,8 @@ logic_sim::application::application()
     curr_gate(nullptr),
 	wire_start_pin(nullptr),
 	is_drawing_wire(false),
+    pin_pressed(false),
+    pin_dragging(false),
     pixel_pos({ grid_pos.x * GRID_SIZE, grid_pos.y * GRID_SIZE })
 {
     window.setFramerateLimit(144);
@@ -31,7 +33,7 @@ logic_sim::application::application()
         throw std::runtime_error("ImGui::SFML::Init failed");
 
     // standalone input setup
-	input.kind = PinKind::Input;
+	input.kind = PinKind::Output;
     input.shape.setRadius(20.f);
 	auto r = input.shape.getRadius();
     input.shape.setOrigin({ r, r });
@@ -49,8 +51,8 @@ v2i logic_sim::application::to_grid(v2f pixel_pos)
 
 v2f logic_sim::application::snap_to_grid(v2f pixel)
 {
-    grid_pos = to_grid(pixel);
-    return v2f(grid_pos.x * GRID_SIZE, grid_pos.y * GRID_SIZE);
+    auto g = to_grid(pixel);
+    return v2f(g.x * GRID_SIZE, g.y * GRID_SIZE);
 }
 
 sf::VertexArray logic_sim::application::draw_grid()
@@ -103,8 +105,22 @@ void logic_sim::application::handle_events()
         else if (event->is<sf::Event::MouseMoved>())
         {
             mpos = window.mapPixelToCoords(sf::Mouse::getPosition(window));
+
 			if (is_drawing_wire)
                 wire_preview_pos = mpos;
+
+            if (pin_pressed)
+            {
+				float drag_dist = std::hypot(
+                    mpos.x - pin_press_pos.x, 
+                    mpos.y - pin_press_pos.y
+                );
+
+				constexpr float DRAG_THRESHOLD = 5.f;
+
+				if (drag_dist > DRAG_THRESHOLD)
+                    pin_dragging = true;
+            }
         }
         else if (event->is<sf::Event::MouseButtonPressed>())
         {
@@ -130,6 +146,10 @@ void logic_sim::application::handle_events()
 				wire_start_pin = &input;
 				is_drawing_wire = true;
 
+				pin_pressed = true;
+				pin_dragging = false;
+				pin_press_pos = mpos;
+
 				// reset preview position immediately
                 // avoids initial snap to 0, 0, or to empty space on mouse release
 				wire_preview_pos = mpos;
@@ -142,6 +162,7 @@ void logic_sim::application::handle_events()
 
             if (is_drawing_wire)
             {
+                bool connected = false;
                 for (auto& gate : gates)
                 {
                     for (auto& pin : gate->pins)
@@ -151,17 +172,35 @@ void logic_sim::application::handle_events()
 
                         if (std::hypot(mpos.x - worldPos.x, mpos.y - worldPos.y) <= radius)
                         {
+                            // invalid connection
+                            if (wire_start_pin->kind == pin.kind) 
+                                continue;
+
                             auto wire = std::make_unique<Wire>();
                             wire->from = wire_start_pin;
                             wire->to = &pin;
+
+                            wire->from->connections.push_back(wire->to);
+                            wire->to->connections.push_back(wire->from);
                             wires.emplace_back(std::move(wire));
+
+                            connected = true;
                             break;
                         }
                     }
+
+                    if (connected) 
+                        break;
+
                 }
+
+                if (pin_pressed && !pin_dragging)
+                    input.state = !input.state;
 
                 // reset wire states
 				is_drawing_wire = false;
+                pin_pressed = false;
+                pin_dragging = false;
 				wire_start_pin = nullptr;
                 wire_preview_pos = {};
             }
@@ -190,12 +229,17 @@ void logic_sim::application::update(sf::Time dt)
 
     // evaluate all gates
     for (auto& g : gates)
+    {
+        for (auto& pin : g->pins)
+            if (pin.kind == PinKind::Input)
+            {
+                bool new_state = false;
+                for (auto* other : pin.connections)
+                    new_state |= other->state; 
+                pin.state = new_state;
+            }
         g->evaluate();
-
-    // propagate wires
-    for (auto& w : wires)
-        if (w->from && w->to)
-            w->to->state = w->from->state;
+    }
 
     if (curr_gate)
         curr_gate->setPosition(snap_to_grid(mpos - drag_offset));

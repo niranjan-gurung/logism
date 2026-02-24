@@ -40,7 +40,7 @@ struct Wire : public sf::Drawable
 		line.setOrigin({ 0.f, thickness / 2.f });
 		line.setPosition(start);
 		line.setRotation(sf::radians(std::atan2(delta.y, delta.x)));
-		line.setFillColor(sf::Color::White);
+		line.setFillColor(from->state ? sf::Color::Yellow : sf::Color::White);
 
 		target.draw(line);
 	}

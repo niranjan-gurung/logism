@@ -9,7 +9,7 @@ struct AndGate : public Gate
 
 	void evaluate() override
 	{
-		pins[2].state = pins[0].state && pins[1].state;
+		output(0).state = input(0).state && input(1).state;
 	}
 };
 
@@ -20,7 +20,7 @@ struct NotGate : public Gate
 
 	void evaluate() override
 	{
-		pins[2].state = !pins[0].state;
+		output(0).state = !input(0).state;
 	}
 };
 
@@ -31,7 +31,7 @@ struct OrGate : public Gate
 
 	void evaluate() override
 	{
-		pins[2].state = pins[0].state || pins[1].state;
+		output(0).state = input(0).state || input(1).state;
 	}
 };
 
@@ -42,6 +42,6 @@ struct XorGate : public Gate
 
 	void evaluate() override
 	{
-		pins[2].state = pins[0].state != pins[1].state;
+		output(0).state = input(0).state != input(1).state;
 	}
 };

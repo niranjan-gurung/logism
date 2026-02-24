@@ -49,6 +49,9 @@ namespace logic_sim
 
 		Pin* wire_start_pin;
 		bool is_drawing_wire;
+		bool pin_pressed;
+		bool pin_dragging;
+		v2f pin_press_pos;
 		v2f wire_preview_pos;
 		Pin input;
 
