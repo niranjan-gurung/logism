@@ -18,6 +18,7 @@ logic_sim::application::application()
 	mpos({}),
 	grid_pos({ 0, 0 }),
     curr_gate(nullptr),
+    curr_input(nullptr),
     selected_gate(nullptr),
 	wire_start_pin(nullptr),
 	is_drawing_wire(false),
@@ -32,14 +33,6 @@ logic_sim::application::application()
 
     if (!ImGui::SFML::Init(window))
         throw std::runtime_error("ImGui::SFML::Init failed");
-
-    // standalone input setup
-	input.kind = PinKind::Output;
-    input.shape.setRadius(20.f);
-	auto r = input.shape.getRadius();
-    input.shape.setOrigin({ r, r });
-    input.shape.setFillColor(sf::Color::Black);
-    input.shape.setPosition({ 50.f, 250.f });
 }
 
 v2i logic_sim::application::to_grid(v2f pixel_pos)
@@ -128,6 +121,13 @@ void logic_sim::application::handle_events()
 			if (is_drawing_wire)
                 wire_preview_pos = mpos;
 
+            for (auto& input : inputs)
+            {
+                auto local = input->getInverseTransform().transformPoint(mpos);
+                float r = input->pin.shape.getRadius();
+                input->hovered = (std::hypot(local.x, local.y) <= r);
+            }
+
             // handle pin toggle vs wiring dragging from same standalone output pin
             if (pin_pressed)
             {
@@ -155,6 +155,30 @@ void logic_sim::application::handle_events()
                 }
             }
 
+            InputNode* clicked_input = nullptr;
+            for (auto& input : inputs)
+            {
+                auto local = input->getInverseTransform().transformPoint(mpos);
+                float r = input->pin.shape.getRadius();
+                if (std::hypot(local.x, local.y) <= r)
+                {
+                    clicked_input = input.get();
+
+                    pin_pressed = true;
+                    pin_dragging = false;
+                    pin_press_pos = mpos;
+                    wire_start_pin = &clicked_input->pin;
+                    is_drawing_wire = true;
+
+                    drag_offset = local;
+                    break;
+                }
+            }
+
+            curr_input = clicked_input;
+            if (curr_input)
+                curr_input->dragging = true;
+
             // gate selection handling
             if (selected_gate)
 				selected_gate->selected = false;
@@ -169,20 +193,6 @@ void logic_sim::application::handle_events()
 
             if (curr_gate)
                 curr_gate->dragging = true;
-
-			if (input.shape.getGlobalBounds().contains(mpos))
-            {
-				wire_start_pin = &input;
-				is_drawing_wire = true;
-
-				pin_pressed = true;
-				pin_dragging = false;
-				pin_press_pos = mpos;
-
-				// reset preview position immediately
-                // avoids initial snap to 0, 0, or to empty space on mouse release
-				wire_preview_pos = mpos;
-            }
         }
         else if (event->is<sf::Event::MouseButtonReleased>())
         {
@@ -194,12 +204,29 @@ void logic_sim::application::handle_events()
                 curr_gate = nullptr;
             }
 
-            if (dragging_gate.has_value())
+            if (curr_input)
+            {
+                curr_input->dragging = false;
+                curr_input = nullptr;
+            }
+
+            if (dragging_gate_ui.has_value())
             {
                 if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow))
-                    add_gate(*dragging_gate, mpos);
+                    add_gate(*dragging_gate_ui, mpos);
 
-                dragging_gate.reset();
+                dragging_gate_ui.reset();
+            }
+
+            if (dragging_input_ui)
+            {
+                if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow))
+                {
+					auto input = std::make_unique<InputNode>();
+					input->setPosition(snap_to_grid(mpos));
+					inputs.emplace_back(std::move(input));
+                }
+				dragging_input_ui = false;
             }
 
             if (is_drawing_wire)
@@ -233,11 +260,43 @@ void logic_sim::application::handle_events()
 
                     if (connected) 
                         break;
-
                 }
 
-                if (pin_pressed && !pin_dragging)
-                    input.state = !input.state;
+                for (auto& input_node : inputs)
+                {
+                    auto& pin = input_node->pin;
+
+                    v2f worldPos =
+                        input_node->getTransform()
+                        .transformPoint(pin.shape.getPosition());
+
+                    float radius = pin.shape.getRadius();
+
+                    if (std::hypot(mpos.x - worldPos.x,
+                        mpos.y - worldPos.y) <= radius)
+                    {
+                        if (wire_start_pin->kind == pin.kind)
+                            continue;
+
+                        auto wire = std::make_unique<Wire>();
+                        wire->from = wire_start_pin;
+                        wire->to = &pin;
+
+                        wire->from->connections.push_back(wire->to);
+                        wire->to->connections.push_back(wire->from);
+
+                        wires.emplace_back(std::move(wire));
+
+						connected = true;
+                        break;
+                    }
+                }
+
+                if (connected)
+                    break;
+
+                if (pin_pressed && !pin_dragging && wire_start_pin)
+                    wire_start_pin->state = !wire_start_pin->state;
 
                 // reset wire states
 				is_drawing_wire = false;
@@ -257,14 +316,18 @@ void logic_sim::application::update_imgui_context()
     auto gate_button = [&](const char* label, GateType type)
     {
         ImGui::Button(label);
-        if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left))
-            dragging_gate = type;
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+            dragging_gate_ui = type;
 	};
 
 	gate_button("AND", GateType::AND);
 	gate_button("NOT", GateType::NOT);
 	gate_button("OR", GateType::OR);
 	gate_button("XOR", GateType::XOR);
+
+    ImGui::Button("In");
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+        dragging_input_ui = true;
 
     ImGui::End();
 }
@@ -281,9 +344,14 @@ void logic_sim::application::update(sf::Time dt)
             if (pin.kind == PinKind::Input)
             {
                 bool new_state = false;
+                bool is_driven = false;
                 for (auto* other : pin.connections)
+                {
+                    is_driven = true;
                     new_state |= other->state; 
+                }
                 pin.state = new_state;
+				pin.driven = is_driven;
             }
         }
         g->evaluate();
@@ -291,6 +359,9 @@ void logic_sim::application::update(sf::Time dt)
 
     if (curr_gate)
         curr_gate->setPosition(snap_to_grid(mpos - drag_offset));
+
+    if (curr_input)
+		curr_input->setPosition(snap_to_grid(mpos - drag_offset));
 }
 
 void logic_sim::application::render()
@@ -301,11 +372,21 @@ void logic_sim::application::render()
     for (auto& gate : gates)
         window.draw(*gate);
 
-    if (dragging_gate.has_value())
+    if (dragging_input_ui)
+    {
+        InputNode temp;
+        temp.setPosition(snap_to_grid(mpos));
+
+        // make it semi-transparent
+        temp.pin.shape.setFillColor(sf::Color(255, 255, 255, 80));
+        window.draw(temp);
+    }
+
+    if (dragging_gate_ui.has_value())
     {
         std::unique_ptr<Gate> temp;
 
-        switch (*dragging_gate)
+        switch (*dragging_gate_ui)
         {
         case GateType::AND:  temp = std::make_unique<AndGate>(font); break;
         case GateType::NOT:  temp = std::make_unique<NotGate>(font); break;
@@ -326,9 +407,24 @@ void logic_sim::application::render()
     {
         v2f start;
         if (wire_start_pin->parent)
-            start = wire_start_pin->parent->getTransform().transformPoint(wire_start_pin->shape.getPosition());
+        {
+            start = wire_start_pin->parent->getTransform()
+                .transformPoint(wire_start_pin->shape.getPosition());
+        }
         else
-            start = wire_start_pin->shape.getPosition();
+        {
+            // standalone InputNode
+            // find the owning input node
+            for (auto& input : inputs)
+            {
+                if (&input->pin == wire_start_pin)
+                {
+                    start = input->getTransform()
+                        .transformPoint(wire_start_pin->shape.getPosition());
+                    break;
+                }
+            }
+        }
 
         sf::Vertex preview[] =
         {
@@ -342,7 +438,10 @@ void logic_sim::application::render()
     for (const auto& wire : wires)
         window.draw(*wire);
 
-    window.draw(input.shape);
+	for (const auto& input : inputs)
+		window.draw(*input);
+
+    //window.draw(input.shape);
     
     ImGui::SFML::Render(window);
     window.display();

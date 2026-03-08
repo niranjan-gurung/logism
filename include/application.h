@@ -7,6 +7,7 @@
 #include "gate.h"
 #include "wire.h"
 #include "gates.h"
+#include "input_node.h"
 
 #include <imgui-SFML.h>
 #include <imgui.h>
@@ -45,10 +46,13 @@ namespace logic_sim
 
 		std::vector<std::unique_ptr<Gate>> gates;
 		std::vector<std::unique_ptr<Wire>> wires;
+		std::vector<std::unique_ptr<InputNode>> inputs;
 		Gate* curr_gate;
 		Gate* selected_gate;
+		InputNode* curr_input;
 
-		std::optional<GateType> dragging_gate;
+		std::optional<GateType> dragging_gate_ui;
+		bool dragging_input_ui;
 
 		Pin* wire_start_pin;
 		bool is_drawing_wire;
@@ -56,7 +60,6 @@ namespace logic_sim
 		bool pin_dragging;
 		v2f pin_press_pos;
 		v2f wire_preview_pos;
-		Pin input;
 
 	private:
 		v2i to_grid(sf::Vector2f pixel_pos);

@@ -142,9 +142,8 @@ struct Gate : public sf::Drawable, public sf::Transformable
 
 			target.draw(selection_box, states);
 		}
-
-		target.draw(body, states);
 		
+		// draw pins first, needs to appear under main gate shape
 		for (const auto& pin : pins)
 		{
 			Circle pin_shape = pin.shape;
@@ -152,6 +151,7 @@ struct Gate : public sf::Drawable, public sf::Transformable
 			target.draw(pin_shape, states);
 		}
 		
+		target.draw(body, states);
 		target.draw(text, states);
 	}
 

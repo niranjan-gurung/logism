@@ -20,6 +20,11 @@ struct NotGate : public Gate
 
 	void evaluate() override
 	{
+		if (!input(0).driven || !input(0).state)
+		{
+			output(0).state = false;
+			return;
+		}
 		output(0).state = !input(0).state;
 	}
 };

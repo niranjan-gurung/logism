@@ -15,6 +15,7 @@ struct Pin
 {
 	PinKind kind = PinKind::Input;
 	bool state = false;
+	bool driven = false;
 	Gate* parent = nullptr;
 	sf::CircleShape shape;
 	std::vector<Pin*> connections;
